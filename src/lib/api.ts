@@ -49,24 +49,6 @@ type FetchOptions = Omit<RequestInit, "body"> & {
   auth?: boolean;
 };
 
-// #region agent log
-const debugApiLog = (message: string, data: Record<string, unknown>, hypothesisId: string) => {
-  fetch("http://127.0.0.1:7392/ingest/ce63549c-0031-45f1-9f4a-c267b27e4851", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Debug-Session-Id": "da960b" },
-    body: JSON.stringify({
-      sessionId: "da960b",
-      runId: "api-connection-initial",
-      hypothesisId,
-      location: "src/lib/api.ts",
-      message,
-      data,
-      timestamp: Date.now(),
-    }),
-  }).catch(() => {});
-};
-// #endregion
-
 export const apiFetch = async <T = unknown>(
   path: string,
   options: FetchOptions = {}
@@ -82,45 +64,11 @@ export const apiFetch = async <T = unknown>(
     if (token) finalHeaders.Authorization = `Bearer ${token}`;
   }
 
-  // #region agent log
-  debugApiLog(
-    "apiFetch dispatch",
-    {
-      apiBase: API_BASE,
-      path,
-      url,
-      method: rest.method ?? "GET",
-      hasAuthHeader: Boolean(finalHeaders.Authorization),
-      hasBody: body !== undefined,
-    },
-    "H1,H3,H4,H5"
-  );
-  // #endregion
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      ...rest,
-      headers: finalHeaders,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch (err) {
-    // #region agent log
-    debugApiLog(
-      "apiFetch network failure",
-      {
-        apiBase: API_BASE,
-        path,
-        url,
-        method: rest.method ?? "GET",
-        errorName: err instanceof Error ? err.name : typeof err,
-        errorMessage: err instanceof Error ? err.message : String(err),
-      },
-      "H1,H2,H3,H4"
-    );
-    // #endregion
-    throw err;
-  }
+  const response = await fetch(url, {
+    ...rest,
+    headers: finalHeaders,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 
   if (response.status === 204) return undefined as T;
 

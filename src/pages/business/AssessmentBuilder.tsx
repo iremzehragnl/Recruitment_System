@@ -37,7 +37,7 @@ import {
 } from "@/lib/api-hooks";
 import { ApiError } from "@/lib/api";
 
-type QuestionType = "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "FILE_UPLOAD";
+type QuestionType = "MULTIPLE_CHOICE" | "TRUE_FALSE" | "FILE_UPLOAD";
 
 interface QuestionDraft {
   id: string;
@@ -64,7 +64,6 @@ const newQuestion = (): QuestionDraft => ({
 const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   MULTIPLE_CHOICE: "Multiple Choice",
   TRUE_FALSE: "True / False",
-  SHORT_ANSWER: "Short Answer",
   FILE_UPLOAD: "File Upload",
 };
 
@@ -475,13 +474,7 @@ const AssessmentBuilder = () => {
                   </div>
                 )}
 
-                {(q.type === "SHORT_ANSWER" || q.type === "FILE_UPLOAD") && (
-                  <p className="text-xs text-muted-foreground italic">
-                    {q.type === "SHORT_ANSWER"
-                      ? "Candidates will type a free-form answer. Manually graded."
-                      : "Candidates will upload a file. Manually graded."}
-                  </p>
-                )}
+                
               </div>
             </div>
           </div>
