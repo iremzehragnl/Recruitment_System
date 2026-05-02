@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  BUSINESS
+  CANDIDATE
+  ADMIN
+}
+
+enum JobStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SHORT_ANSWER
+  FILE_UPLOAD
+}
+
+enum ApplicationStatus {
+  PENDING
+  PASSED
+  FAILED
+  APPROVED
+  REJECTED
+  INTERVIEW
+}
+
+enum SubmissionStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+}
+
+model User {
+  id           String            @id @default(uuid())
+  email        String            @unique
+  passwordHash String
+  role         Role
+  name         String
+  avatar       String?
+  companyId    String?
+  company      Company?          @relation(fields: [companyId], references: [id])
+  candidate    CandidateProfile?
+  applications Application[]     @relation("UserApplications")
+  refreshTokens RefreshToken[]
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+}
+
+model Company {
+  id    String @id @default(uuid())
+  name  String
+  logo  String?
+  users User[]
+  jobs  Job[]
+  createdAt DateTime @default(now())
+}
+
+model CandidateProfile {
+  id          String    @id @default(uuid())
+  userId      String    @unique
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  experience  Int       @default(0)
+  skills      String[]
+  cvFilename  String?
+  cvMimeType  String?
+  cvSize      Int?
+  cvUpdatedAt DateTime?
+}
+
+model Job {
+  id           String        @id @default(uuid())
+  companyId    String
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  title        String
+  description  String
+  skills       String[]
+  deadline     DateTime?
+  status       JobStatus     @default(OPEN)
+  assessment   Assessment?
+  applications Application[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([companyId])
+}
+
+model Assessment {
+  id           String     @id @default(uuid())
+  jobId        String     @unique
+  job          Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  timeLimitMin Int        @default(30)
+  passingScore Int        @default(70)
+  randomize    Boolean    @default(false)
+  shareSlug    String     @unique
+  questions    Question[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+}
+
+model Question {
+  id            String       @id @default(uuid())
+  assessmentId  String
+  assessment    Assessment   @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  type          QuestionType
+  text          String
+  points        Int          @default(10)
+  required      Boolean      @default(true)
+  options       String[]
+  correctAnswer String?
+  order         Int          @default(0)
+  section       String?
+  answers       Answer[]
+
+  @@index([assessmentId])
+}
+
+model Application {
+  id          String            @id @default(uuid())
+  jobId       String
+  candidateId String
+  job         Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate   User              @relation("UserApplications", fields: [candidateId], references: [id], onDelete: Cascade)
+  status      ApplicationStatus @default(PENDING)
+  aiMatch     String?
+  submission  Submission?
+  appliedAt   DateTime          @default(now())
+
+  @@unique([jobId, candidateId])
+  @@index([jobId])
+  @@index([candidateId])
+}
+
+model Submission {
+  id            String           @id @default(uuid())
+  applicationId String           @unique
+  application   Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  status        SubmissionStatus @default(IN_PROGRESS)
+  startedAt     DateTime         @default(now())
+  submittedAt   DateTime?
+  score         Int?
+  sectionScores Json?
+  answers       Answer[]
+}
+
+model Answer {
+  id           String     @id @default(uuid())
+  submissionId String
+  questionId   String
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  question     Question   @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  value        String
+  isCorrect    Boolean?
+  awarded      Int?
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([submissionId, questionId])
+}
+
+model RefreshToken {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}

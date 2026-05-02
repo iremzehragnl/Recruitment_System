@@ -1,10 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
-import { assessmentQuestions, job } from "@/data/mockData";
+import { useMyApplications, useStartSubmission, useSaveAnswer, useSubmit } from "@/lib/api-hooks";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { Textarea } from "@/components/ui/textarea";
-import { Clock, ChevronLeft, ChevronRight, Save, AlertTriangle } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Clock, ChevronLeft, ChevronRight, Save, AlertTriangle, Inbox } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,14 +20,59 @@ const TakeAssessment = () => {
   const navigate = useNavigate();
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [timeLeft, setTimeLeft] = useState(job.timeLimit * 60);
   const [showConfirm, setShowConfirm] = useState(false);
   const [saved, setSaved] = useState(true);
 
-  const question = assessmentQuestions[currentQ];
-  const progress = ((currentQ + 1) / assessmentQuestions.length) * 100;
+  const myApps = useMyApplications();
+  const applications = myApps.data?.applications ?? [];
+  const assessableApps = applications.filter((a) => !!a.job.assessment);
+  const activeApp =
+    assessableApps.find((a) => a.submission?.status !== "GRADED") ?? assessableApps[0];
+  const startMutation = useStartSubmission();
+  const [session, setSession] = useState<Awaited<ReturnType<typeof startMutation.mutateAsync>> | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (activeApp && !session && !startMutation.isPending) {
+      startMutation
+        .mutateAsync(activeApp.id)
+        .then(setSession)
+        .catch((err: Error) => setStartError(err.message));
+    }
+  }, [activeApp, session, startMutation]);
+
+  const questions = session
+    ? session.questions.map((q) => ({
+        id: q.id,
+        type: q.type.toLowerCase().replace("_", "-") as "multiple-choice" | "true-false" | "short-answer" | "file-upload",
+        text: q.text,
+        points: q.points,
+        options: q.options.length > 0 ? q.options : undefined,
+      }))
+    : [];
+
+  const job = session
+    ? {
+        title: activeApp?.job.title ?? "Assessment",
+        company: activeApp?.job.company.name ?? "",
+        timeLimit: session.assessment.timeLimitMin,
+        passingScore: session.assessment.passingScore,
+      }
+    : null;
+
+  const [timeLeft, setTimeLeft] = useState(0);
+  useEffect(() => {
+    if (session) setTimeLeft(session.assessment.timeLimitMin * 60);
+  }, [session]);
+
+  const saveAnswerMutation = useSaveAnswer(session?.submission.id);
+  const submitMutation = useSubmit();
+
+  const question = questions[currentQ];
+  const progress = questions.length > 0 ? ((currentQ + 1) / questions.length) * 100 : 0;
+
+  useEffect(() => {
+    if (!session) return;
     const timer = setInterval(() => {
       setTimeLeft((t) => {
         if (t <= 0) {
@@ -39,7 +84,7 @@ const TakeAssessment = () => {
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [navigate]);
+  }, [navigate, session]);
 
   const formatTime = (s: number) => {
     const m = Math.floor(s / 60);
@@ -49,16 +94,75 @@ const TakeAssessment = () => {
 
   const setAnswer = useCallback(
     (value: string) => {
+      if (!question) return;
       setAnswers((a) => ({ ...a, [question.id]: value }));
       setSaved(false);
-      setTimeout(() => setSaved(true), 800);
+      if (session) {
+        saveAnswerMutation
+          .mutateAsync({ questionId: question.id, value })
+          .then(() => setSaved(true))
+          .catch(() => setSaved(true));
+      }
     },
-    [question.id]
+    [question, session, saveAnswerMutation]
   );
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (session) {
+      try {
+        await submitMutation.mutateAsync(session.submission.id);
+      } catch {
+        // continue to results regardless; real errors surface on the results page
+      }
+    }
     navigate("/candidate/results");
   };
+
+  if (myApps.isLoading || startMutation.isPending) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="text-sm text-muted-foreground">Loading assessment...</div>
+      </div>
+    );
+  }
+
+  if (!activeApp) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <div className="stat-card max-w-md text-center">
+          <div className="w-12 h-12 rounded-xl bg-muted flex items-center justify-center mx-auto mb-4">
+            <Inbox className="w-6 h-6 text-muted-foreground" />
+          </div>
+          <h2 className="text-lg font-semibold text-foreground mb-1">No assessment assigned</h2>
+          <p className="text-sm text-muted-foreground mb-4">
+            Once you apply to a job and have an active application, the assessment will appear here.
+          </p>
+          <Link to="/candidate">
+            <Button variant="outline">Back to dashboard</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (startError || !session || !job || !question) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <div className="stat-card max-w-md text-center">
+          <div className="w-12 h-12 rounded-xl bg-destructive/10 flex items-center justify-center mx-auto mb-4">
+            <AlertTriangle className="w-6 h-6 text-destructive" />
+          </div>
+          <h2 className="text-lg font-semibold text-foreground mb-1">Unable to start assessment</h2>
+          <p className="text-sm text-muted-foreground mb-4">
+            {startError ?? "Please try again in a moment."}
+          </p>
+          <Link to="/candidate">
+            <Button variant="outline">Back to dashboard</Button>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   const isUrgent = timeLeft < 300;
 
@@ -93,7 +197,7 @@ const TakeAssessment = () => {
       {/* Progress */}
       <div className="max-w-3xl mx-auto px-4 pt-4">
         <div className="flex items-center justify-between text-xs text-muted-foreground mb-2">
-          <span>Question {currentQ + 1} of {assessmentQuestions.length}</span>
+          <span>Question {currentQ + 1} of {questions.length}</span>
           <span>{Math.round(progress)}% complete</span>
         </div>
         <Progress value={progress} className="h-2" />
@@ -145,7 +249,7 @@ const TakeAssessment = () => {
             <ChevronLeft className="w-4 h-4" /> Previous
           </Button>
 
-          {currentQ === assessmentQuestions.length - 1 ? (
+          {currentQ === questions.length - 1 ? (
             <Button onClick={() => setShowConfirm(true)} className="gap-1.5">
               Submit Assessment
             </Button>
@@ -166,7 +270,7 @@ const TakeAssessment = () => {
               Submit Assessment?
             </AlertDialogTitle>
             <AlertDialogDescription>
-              You have answered {Object.keys(answers).length} of {assessmentQuestions.length} questions.
+              You have answered {Object.keys(answers).length} of {questions.length} questions.
               This action cannot be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>

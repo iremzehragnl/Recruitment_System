@@ -3,7 +3,7 @@ import { useLocation, Link } from "react-router-dom";
 import {
   LayoutDashboard,
   PlusCircle,
-  ClipboardList,
+  Briefcase,
   Users,
   BarChart3,
   Settings,
@@ -12,11 +12,13 @@ import {
   X,
 } from "lucide-react";
 import { useState } from "react";
+import UserMenu from "@/components/UserMenu";
+import { useAuth } from "@/lib/auth-context";
 
 const navItems = [
   { title: "Dashboard", url: "/business", icon: LayoutDashboard },
+  { title: "Jobs", url: "/business/jobs", icon: Briefcase },
   { title: "Create Job", url: "/business/create-job", icon: PlusCircle },
-  { title: "Assessments", url: "/business/assessments", icon: ClipboardList },
   { title: "Applicants", url: "/business/applicants", icon: Users },
   { title: "Analytics", url: "/business/analytics", icon: BarChart3 },
   { title: "Settings", url: "/business/settings", icon: Settings },
@@ -29,6 +31,7 @@ interface BusinessLayoutProps {
 const BusinessLayout = ({ children }: BusinessLayoutProps) => {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { user } = useAuth();
 
   return (
     <div className="min-h-screen flex bg-background">
@@ -79,15 +82,7 @@ const BusinessLayout = ({ children }: BusinessLayoutProps) => {
         </nav>
 
         <div className="p-4 border-t border-border">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full gradient-primary flex items-center justify-center text-xs font-semibold text-primary-foreground">
-              TN
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-medium text-foreground truncate">TechNova Solutions</p>
-              <p className="text-xs text-muted-foreground">Admin</p>
-            </div>
-          </div>
+          <UserMenu variant="sidebar" />
         </div>
       </aside>
 
@@ -103,6 +98,14 @@ const BusinessLayout = ({ children }: BusinessLayoutProps) => {
           <h1 className="text-lg font-semibold text-foreground">
             {navItems.find((i) => i.url === location.pathname)?.title || "Dashboard"}
           </h1>
+          <div className="ml-auto flex items-center gap-3">
+            {user?.companyId && (
+              <span className="hidden sm:inline text-xs text-muted-foreground">
+                {user.name}
+              </span>
+            )}
+            <UserMenu />
+          </div>
         </header>
         <main className="flex-1 p-4 lg:p-6">{children}</main>
       </div>
